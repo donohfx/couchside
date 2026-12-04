@@ -2,6 +2,10 @@
 
 **A fork of [Couchy Launcher](https://github.com/conreo/couchy-launcher) by conreo**, tuned for a Sony BRAVIA OLED running Google TV. All credit for the launcher itself goes to Couchy; this fork adds a few things on top.
 
+| Dock with floating clock + weather | Up on an app: its row slides in | OLED screensaver |
+|:---:|:---:|:---:|
+| <img src="docs/img/couchside-dock.jpg" width="100%"/> | <img src="docs/img/couchside-row.jpg" width="100%"/> | <img src="docs/img/couchside-screensaver.jpg" width="100%"/> |
+
 ### What Couchside adds
 
 - **App rows above the dock.** Press **Up** on an app in the dock to slide in the row that app publishes for the home screen: YouTube recommendations, Apple TV originals, Prime Video picks, and so on. **Down** or **Back** closes it. In the carousel and grid layouts, YouTube's row sits under the first section. Rows whose artwork the app no longer serves are skipped.
