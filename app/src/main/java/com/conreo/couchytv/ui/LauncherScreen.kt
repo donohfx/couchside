@@ -319,6 +319,40 @@ fun LauncherApp(rescanTick: Int) {
         }
     }
 
+    // Refreshed on every return to the home screen; the old list stays up meanwhile.
+    // Long date for the floating clock, and weather (fetched at most every 20 min,
+    // re-checked on each return home and every 20 min while home is showing).
+    val longDate by produceState(initialValue = "", locale, resumeTick) {
+        val fmt = SimpleDateFormat("EEEE, MMMM d", locale)
+        while (true) {
+            value = fmt.format(Date())
+            delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
+        }
+    }
+    val weather by produceState(
+        initialValue = com.conreo.couchytv.data.WeatherSource.cached(config.weatherLat, config.weatherLon),
+        resumeTick, config.weatherLat, config.weatherLon,
+    ) {
+        while (true) {
+            value = withContext(Dispatchers.IO) {
+                com.conreo.couchytv.data.WeatherSource.get(config.weatherLat, config.weatherLon)
+            }
+            delay(20 * 60_000L)
+        }
+    }
+
+    // Every app's home-screen row (metadata only; thumbnails load when shown).
+    val channelRows by produceState(
+        initialValue = emptyMap<String, com.conreo.couchytv.data.ChannelRow>(),
+        config.showYoutubeRow, resumeTick,
+    ) {
+        if (!config.showYoutubeRow) { value = emptyMap(); return@produceState }
+        value = withContext(Dispatchers.IO) {
+            com.conreo.couchytv.data.TvChannels.loadRows(context.applicationContext)
+        }.ifEmpty { value }
+    }
+    val videos = channelRows[com.conreo.couchytv.data.TvChannels.YOUTUBE]?.videos.orEmpty()
+
     // New installs are auto-added to the FIRST section.
     LaunchedEffect(apps) {
         if (apps.isEmpty()) return@LaunchedEffect
@@ -343,6 +377,26 @@ fun LauncherApp(rescanTick: Int) {
     var movePkg by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var wallpaperVersion by remember { mutableIntStateOf(0) }
+
+    // Google TV has no document picker, so wallpapers arrive by
+    // `adb push x.jpg /sdcard/Android/data/<pkg>/files/wallpaper.jpg`.
+    LaunchedEffect(resumeTick) {
+        val imported = withContext(Dispatchers.IO) {
+            val dir = context.getExternalFilesDir(null) ?: return@withContext false
+            val src = File(dir, "wallpaper.jpg")
+            if (!src.exists()) return@withContext false
+            src.inputStream().use { input ->
+                File(context.filesDir, "wallpaper.jpg").outputStream().use { input.copyTo(it) }
+            }
+            src.delete()
+        }
+        if (imported) {
+            store.update {
+                it.copy(useCustomWallpaper = true, useVideoWallpaper = false, useBuiltinAerials = false)
+            }
+            wallpaperVersion++
+        }
+    }
 
     // Drop empty sections: an empty row is dead space AND a focus trap that
     // stops D-pad navigation from reaching the section below it.
@@ -668,6 +722,13 @@ fun LauncherApp(rescanTick: Int) {
                 else -> Box(Modifier.fillMaxSize().background(ScrimTopBottom))
             }
 
+            if (config.layout == LAYOUT_DOCK) {
+                ClockOverlay(
+                    time = time, date = longDate, weather = weather,
+                    modifier = Modifier.padding(start = 48.dp, top = 30.dp),
+                )
+            }
+
             // Launch entrance: after the boot logo, wait a beat, then the glass
             // panels slide in (status bar from the top, dock from the bottom) and
             // the icons fade in after.
@@ -705,8 +766,9 @@ fun LauncherApp(rescanTick: Int) {
                 ) {
                     StatusBar(
                         net = net,
-                        time = time,
-                        date = date,
+                        // Dock view shows the big floating clock instead.
+                        time = if (config.layout == LAYOUT_DOCK) "" else time,
+                        date = if (config.layout == LAYOUT_DOCK) "" else date,
                         showVpn = config.showVpnButton,
                         glass = config.statusBarGlass,
                         onVpnClick = {
@@ -730,6 +792,10 @@ fun LauncherApp(rescanTick: Int) {
                         intro = introShown,
                         expanded = dockExpanded,
                         onExpandChange = { dockExpanded = it },
+                        channelRows = channelRows,
+                        onOpenVideo = { v ->
+                            if (movePkg == null) com.conreo.couchytv.data.TvChannels.open(context, v)
+                        },
                         onLaunch = { app -> if (movePkg == null) Actions.launchApp(context, app.pkg) },
                         onMenu = { app -> if (movePkg == null) menuFor = app },
                     )
@@ -790,7 +856,7 @@ fun LauncherApp(rescanTick: Int) {
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(18.dp),
                             ) {
-                        items(categorized.size, key = { categorized[it].first.id }) { rowIndex ->
+                        val sectionRow: @Composable (Int) -> Unit = { rowIndex ->
                             val (cat, catApps) = categorized[rowIndex]
                             val isGrid = config.layout == LAYOUT_GRID
                             // One-shot launch entrance (tied to introShown, so it never
@@ -846,6 +912,36 @@ fun LauncherApp(rescanTick: Int) {
                                     )
                                 }
                             }
+                        }
+                        // YouTube recommendations sit right under the first section.
+                        val head = minOf(1, categorized.size)
+                        items(head, key = { categorized[it].first.id }) { sectionRow(it) }
+                        if (videos.isNotEmpty()) {
+                            item(key = "__youtube__") {
+                                Column {
+                                    if (config.showCategoryNames) {
+                                        Text(
+                                            text = "YOUTUBE · RECOMMENDED",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = Color.White.copy(alpha = 0.6f),
+                                            letterSpacing = 1.5.sp,
+                                            modifier = Modifier.padding(start = 44.dp, bottom = 10.dp),
+                                        )
+                                    }
+                                    VideoRow(
+                                        videos = videos,
+                                        accent = accent,
+                                        cardHeight = cardWidth * 1.4f * 9f / 16f,
+                                        gap = gap,
+                                        onOpen = { v ->
+                                            if (movePkg == null) com.conreo.couchytv.data.TvChannels.open(context, v)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        items(categorized.size - head, key = { categorized[it + head].first.id }) {
+                            sectionRow(it + head)
                         }
                             }
                         }
@@ -1062,11 +1158,31 @@ private fun DockArea(
     intro: Boolean,
     expanded: Boolean,
     onExpandChange: (Boolean) -> Unit,
+    channelRows: Map<String, com.conreo.couchytv.data.ChannelRow>,
+    onOpenVideo: (com.conreo.couchytv.data.VideoEntry) -> Unit,
     onLaunch: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
 ) {
     val dockFocus = remember { FocusRequester() }
     val gridFocus = remember { FocusRequester() }
+    val videoFocus = remember { FocusRequester() }
+    // Up from the dock reveals the YouTube row above it; Down or Back hides it.
+    // Up on a dock app reveals that app's own row above the dock; Down/Back hides it.
+    var openPkg by remember { mutableStateOf<String?>(null) }
+    // The dock icon that gets focus back when a row or the grid closes.
+    var dockFocusIdx by remember { mutableIntStateOf(0) }
+    var lastRow by remember { mutableStateOf<com.conreo.couchytv.data.ChannelRow?>(null) }
+    if (expanded || (openPkg != null && openPkg !in channelRows)) openPkg = null
+    openPkg?.let { channelRows[it] }?.let { lastRow = it }
+    val videosOpen = openPkg != null
+    androidx.activity.compose.BackHandler(enabled = videosOpen) { openPkg = null }
+    LaunchedEffect(videosOpen) {
+        val target = if (videosOpen) videoFocus else dockFocus
+        repeat(4) {
+            withFrameNanos {}
+            runCatching { target.requestFocus() }
+        }
+    }
     // Back closes the open grid (returns to the dock); when closed it falls
     // through to the activity's no-op, so Back never exits the home screen.
     androidx.activity.compose.BackHandler(enabled = expanded) { onExpandChange(false) }
@@ -1118,7 +1234,50 @@ private fun DockArea(
         )
 
         Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = videosOpen,
+                    enter = fadeIn(tween(200)) +
+                        slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 3 },
+                    exit = fadeOut(tween(150)) +
+                        slideOutVertically(tween(250, easing = FastOutSlowInEasing)) { it / 3 },
+                ) {
+                    Column(
+                        Modifier
+                            .padding(bottom = 16.dp)
+                            .onPreviewKeyEvent { e ->
+                                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                                    openPkg = null; true
+                                } else false
+                            }
+                    ) {
+                        // lastRow keeps the content up while the row slides out.
+                        val row = lastRow ?: return@Column
+                        val appLabel = apps.firstOrNull { it.pkg == row.pkg }?.label ?: ""
+                        Text(
+                            text = if (row.name.equals(appLabel, ignoreCase = true)) appLabel.uppercase()
+                            else "${appLabel.uppercase()} · ${row.name.uppercase()}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White.copy(alpha = 0.7f),
+                            letterSpacing = 1.5.sp,
+                            modifier = Modifier.padding(start = 44.dp, bottom = 10.dp),
+                        )
+                        androidx.compose.runtime.key(row.pkg) {
+                        VideoRow(
+                            videos = row.videos,
+                            accent = accent,
+                            cardHeight = cardWidth * 1.4f * 9f / 16f,
+                            gap = gap,
+                            firstFocus = videoFocus,
+                            onOpen = onOpenVideo,
+                        )
+                        }
+                    }
+                }
+            }
             // Glass panel + row-0 icons, DISSOCIATED so they animate apart: the
             // frosted panel slides DOWN and fades out; the icons fade and drift
             // UP (toward the grid), while the grid rises them into position.
@@ -1137,7 +1296,11 @@ private fun DockArea(
                     cardWidth = cardWidth,
                     gapUsed = gapUsed,
                     innerPadding = panelInnerPadding,
-                    onExpandFrom = { i -> expandFromCol = i; onExpandChange(true) },
+                    focusIdx = dockFocusIdx,
+                    onExpandFrom = { i -> expandFromCol = i; dockFocusIdx = i; onExpandChange(true) },
+                    onUp = { i, app ->
+                        if (app.pkg in channelRows) { dockFocusIdx = i; openPkg = app.pkg; true } else false
+                    },
                     onLaunch = onLaunch,
                     onMenu = onMenu,
                 )
@@ -1234,6 +1397,8 @@ private fun DockGlassPanel(
     gapUsed: Dp,
     innerPadding: Dp,
     onExpandFrom: (Int) -> Unit,
+    focusIdx: Int,
+    onUp: (Int, AppEntry) -> Boolean,
     onLaunch: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
 ) {
@@ -1279,13 +1444,13 @@ private fun DockGlassPanel(
                         showLabel = config.showAppLabels,
                         modifier = (when {
                             moving -> Modifier.focusRequester(moveFocus)
-                            i == 0 -> Modifier.focusRequester(dockFocus)
+                            i == focusIdx.coerceAtMost(rowApps.size - 1) -> Modifier.focusRequester(dockFocus)
                             else -> Modifier
                         }).onPreviewKeyEvent { e ->
-                            if (movePkg == null &&
-                                e.type == KeyEventType.KeyDown &&
-                                e.key == Key.DirectionDown
-                            ) { onExpandFrom(i); true } else false
+                            if (movePkg != null || e.type != KeyEventType.KeyDown) false
+                            else if (e.key == Key.DirectionDown) { onExpandFrom(i); true }
+                            else if (e.key == Key.DirectionUp) onUp(i, app)
+                            else false
                         },
                         onLaunch = { onLaunch(app) },
                         onLongPress = { onMenu(app) },

@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.conreo.couchytv.ui.LauncherApp
 import java.util.Locale
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -48,6 +50,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // TvProvider only returns other apps' channels (YouTube row) with this granted.
+        if (android.os.Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(TV_LISTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(TV_LISTINGS), 1)
+        }
 
         // A home screen never exits on Back
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -71,12 +79,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch { com.conreo.couchytv.data.SetupImport.run(this@MainActivity) }
+    }
+
     override fun onDestroy() {
         unregisterReceiver(packageReceiver)
         super.onDestroy()
     }
 
     companion object {
+        private const val TV_LISTINGS = "android.permission.READ_TV_LISTINGS"
         private const val LOCALE_PREFS = "locale"
         private const val LOCALE_KEY = "lang"
 

@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.conreo.couchytv"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.conreo.couchytv"
+        applicationId = "io.github.donohfx.couchside"
         minSdk = 21
         targetSdk = 34
         versionCode = 7
-        versionName = "1.0.6"
+        versionName = "1.0.6-couchside.1"
     }
 
     // Release signing key, supplied by CI via environment variables (from GitHub
@@ -68,7 +68,7 @@ android {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
+    implementation(platform("androidx.compose:compose-bom:2025.06.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.tv:tv-material:1.0.0")

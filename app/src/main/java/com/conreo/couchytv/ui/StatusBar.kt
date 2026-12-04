@@ -89,13 +89,15 @@ fun StatusBar(
                 modifier = Modifier.padding(start = 10.dp),
             )
         }
-        Text(
-            // Tabular figures: digits keep a fixed width so the clock never jitters.
-            text = time,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            color = Color.White,
-            modifier = Modifier.padding(start = 10.dp),
-        )
+        if (time.isNotEmpty()) {
+            Text(
+                // Tabular figures: digits keep a fixed width so the clock never jitters.
+                text = time,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                color = Color.White,
+                modifier = Modifier.padding(start = 10.dp),
+            )
+        }
       }
     }
 }

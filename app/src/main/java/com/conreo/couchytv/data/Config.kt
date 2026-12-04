@@ -30,7 +30,15 @@ data class LauncherConfig(
     /** package -> section ids the user assigned (an app may be in several) */
     val sections: Map<String, Set<String>> = emptyMap(),
     /** category id -> explicit package order */
-    val order: Map<String, List<String>> = emptyMap(),
+    val order: Map<String, List<String>> = mapOf(
+        "streaming" to listOf(
+            "com.google.android.youtube.tv",
+            "com.apple.atve.sony.appletv",
+            "com.apple.atve.androidtv.appletv",
+            "com.netflix.ninja",
+            "com.amazon.amazonvideo.livingroom",
+        ),
+    ),
     val hidden: Set<String> = emptySet(),
     /** packages seen on the last scan — new installs are auto-added to the first section */
     val knownApps: Set<String> = emptySet(),
@@ -53,7 +61,12 @@ data class LauncherConfig(
     val showStatusBar: Boolean = true,
     /** package of the app the VPN icon opens; empty = system VPN settings */
     val vpnApp: String = "",
-    val showVpnButton: Boolean = true,
+    val showVpnButton: Boolean = false,
+    val showYoutubeRow: Boolean = true,
+    // ----- weather (floating clock + screensaver); hidden until a place is set -----
+    val weatherPlace: String = "",
+    val weatherLat: Double? = null,
+    val weatherLon: Double? = null,
     /** wrap the status-bar icons in the same glass panel as dock mode */
     val statusBarGlass: Boolean = true,
     /** index into DATE_FORMATS; 0 = no date shown */
@@ -74,7 +87,7 @@ data class LauncherConfig(
     /** language code (e.g. "fr", "de"); empty = system default */
     val language: String = "",
     /** 0 = carousel (fixed selection), 1 = grid, 2 = dock */
-    val layout: Int = 2, // Dock
+    val layout: Int = 0, // Carousel: the only layout with room for the YouTube row
 )
 
 const val LAYOUT_CAROUSEL = 0

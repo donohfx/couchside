@@ -1,3 +1,45 @@
+# Couchside
+
+**A fork of [Couchy Launcher](https://github.com/conreo/couchy-launcher) by conreo**, tuned for a Sony BRAVIA OLED running Google TV. All credit for the launcher itself goes to Couchy; this fork adds a few things on top.
+
+### What Couchside adds
+
+- **App rows above the dock.** Press **Up** on an app in the dock to slide in the row that app publishes for the home screen: YouTube recommendations, Apple TV originals, Prime Video picks, and so on. **Down** or **Back** closes it. In the carousel and grid layouts, YouTube's row sits under the first section. Rows whose artwork the app no longer serves are skipped.
+- **Floating clock** in dock view: a large, translucent clock with the date and current weather (icon, temperature, condition, high and low) in Inter.
+- **Weather** from [Open-Meteo](https://open-meteo.com/) (free, no key). Off until you pick a place in *Settings → Status bar → Weather location*.
+- **Screensaver** built for OLED: the wallpaper, dimmed and slowly panning, with the clock and weather fading to a new spot every minute. Enable it with
+  `adb shell settings put secure screensaver_components io.github.donohfx.couchside/com.conreo.couchytv.CouchyDream`
+- **Wallpaper over adb.** Google TV has no file picker, so `adb push photo.jpg /sdcard/Android/data/io.github.donohfx.couchside/files/wallpaper.jpg` and press Home.
+- **Fixes:** newer Jetpack Compose (fixes a crash when switching layouts, which made Android show the home-app chooser); focus returns to the dock icon you left.
+- **Defaults:** carousel layout, streaming apps ordered YouTube, Apple TV, Netflix, Prime Video; VPN button off; no donation QR in settings (please support [Couchy's author](https://www.buymeacoffee.com/conreo) instead).
+
+### Permissions and network
+
+Couchside asks for one extra runtime permission, `READ_TV_LISTINGS`, which Google TV requires before a launcher can read other apps' home-screen rows. It goes online for row thumbnails, weather (only with a location set) and the optional aerial wallpapers. No analytics, no background services.
+
+### Build
+
+JDK 17 and the Android SDK (platform 35):
+
+```
+./gradlew assembleRelease -PlocalSign   # signed with your local debug key
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell cmd package set-home-activity io.github.donohfx.couchside/com.conreo.couchytv.MainActivity
+```
+
+Translations other than English still say "Couchy" and the original privacy note.
+
+### Credits
+
+- [Couchy Launcher](https://github.com/conreo/couchy-launcher) by conreo and contributors (GPLv3), the base of everything here.
+- [Inter](https://github.com/rsms/inter) by The Inter Project Authors (SIL OFL 1.1).
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+- Fork changes written with the help of Claude Code (Anthropic).
+
+Licensed under the GNU GPLv3, like Couchy. Upstream's README follows.
+
+---
+
 <a id="english"></a>
 
 <div align="center">

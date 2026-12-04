@@ -34,6 +34,8 @@ These keep their own licenses, all compatible with GPLv3:
 |---|---|---|
 | Couch artwork — Twemoji couch emoji ([source](https://github.com/twitter/twemoji)) | `art/couchy-launcher.svg`, `res/drawable/ic_couch.xml`, app icon & banner | **MIT** |
 | Material Design icon path data — Google | `ui/Icons.kt` (vector path strings) | Apache-2.0 |
+| Weather data — [Open-Meteo.com](https://open-meteo.com/) | fetched at runtime by `data/Weather.kt` (Couchside) | **CC BY 4.0** (attribution) |
+| Inter font — The Inter Project Authors ([source](https://github.com/rsms/inter)) | `res/font/inter_*.ttf` (floating clock); license text in `art/Inter-OFL.txt` | **SIL OFL 1.1** |
 | Cookie font — Ania Kruk (Google Fonts) | `res/font/cookie.ttf` (the "Buy me a coffee" heading) | **SIL OFL 1.1** |
 | AndroidX / Jetpack Compose, `androidx.tv`, DataStore | framework / UI | Apache-2.0 |
 | AndroidX Media3 (ExoPlayer) + OkHttp data source | video wallpaper | Apache-2.0 |

@@ -446,28 +446,6 @@ private fun AboutScreen(
             modifier = Modifier.padding(start = 8.dp, top = 8.dp),
         )
 
-        // Support — scannable QR to Buy me a coffee (Cookie script font; brand name, not localized)
-        Text(
-            stringResource(R.string.about_coffee),
-            fontFamily = androidx.compose.ui.text.font.FontFamily(
-                androidx.compose.ui.text.font.Font(R.font.cookie)
-            ),
-            fontSize = 30.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 14.dp),
-        )
-        Image(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.qr_coffee),
-            contentDescription = stringResource(R.string.about_coffee),
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 6.dp)
-                .size(150.dp)
-                .clip(RoundedCornerShape(10.dp)),
-        )
-
         Text(
             stringResource(R.string.about_thirdparty),
             style = MaterialTheme.typography.bodySmall,
@@ -928,6 +906,7 @@ private fun StatusBarScreen(
 ) {
     val scope = rememberCoroutineScope()
     var pickVpn by remember { mutableStateOf(false) }
+    var pickPlace by remember { mutableStateOf(false) }
     val vpnLabel = apps.firstOrNull { it.pkg == config.vpnApp }?.label ?: stringResource(R.string.vpn_system)
 
     Column(
@@ -976,6 +955,14 @@ private fun StatusBarScreen(
         }
         SettingsItem(
             selected = false,
+            onClick = { pickPlace = true },
+            headlineContent = { Text(stringResource(R.string.weather_location)) },
+            supportingContent = {
+                Text(config.weatherPlace.ifEmpty { stringResource(R.string.weather_location_unset) })
+            },
+        )
+        SettingsItem(
+            selected = false,
             onClick = { scope.launch { store.update { it.copy(showVpnButton = !it.showVpnButton) } } },
             headlineContent = { Text(stringResource(R.string.show_vpn_button)) },
             leadingContent = { Icon(AppIcons.Vpn, contentDescription = null) },
@@ -989,6 +976,21 @@ private fun StatusBarScreen(
             headlineContent = { Text(stringResource(R.string.vpn_opens)) },
             supportingContent = { Text(vpnLabel) },
             leadingContent = { Icon(AppIcons.Vpn, contentDescription = null) },
+        )
+    }
+
+    if (pickPlace) {
+        WeatherPlaceDialog(
+            onPick = { place ->
+                pickPlace = false
+                scope.launch {
+                    store.update {
+                        if (place == null) it.copy(weatherPlace = "", weatherLat = null, weatherLon = null)
+                        else it.copy(weatherPlace = place.label, weatherLat = place.lat, weatherLon = place.lon)
+                    }
+                }
+            },
+            onDismiss = { pickPlace = false },
         )
     }
 
@@ -1032,6 +1034,100 @@ private fun StatusBarScreen(
                                 trailingContent = { CheckMark(checked = config.vpnApp == app.pkg) },
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Search Open-Meteo's place list and pick one; [onPick] null turns weather off. */
+@Composable
+private fun WeatherPlaceDialog(
+    onPick: (com.conreo.couchytv.data.Place?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<com.conreo.couchytv.data.Place>?>(null) }
+    val firstResult = remember { FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // Jump to the results as soon as they arrive (this also closes the keyboard).
+    LaunchedEffect(results) {
+        if (results.isNullOrEmpty()) return@LaunchedEffect
+        repeat(10) {
+            if (runCatching { firstResult.requestFocus() }.isSuccess) return@LaunchedEffect
+            withFrameNanos {}
+        }
+    }
+    fun search() {
+        if (query.isBlank()) return
+        scope.launch {
+            results = withContext(Dispatchers.IO) { com.conreo.couchytv.data.WeatherSource.search(query) }
+        }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.width(420.dp).height(480.dp),
+        ) {
+            Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.weather_search_title), style = MaterialTheme.typography.titleMedium)
+                val f = initialFocus()
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            stringResource(R.string.weather_search_hint),
+                            color = Color.White.copy(alpha = 0.4f),
+                            fontSize = 15.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { search() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(f)
+                            // A text field keeps D-pad Down; hand it to the buttons.
+                            .onPreviewKeyEvent { e ->
+                                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                                    focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                                } else false
+                            },
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { search() }) { Text(stringResource(R.string.weather_search)) }
+                    Button(onClick = { onPick(null) }) { Text(stringResource(R.string.weather_clear)) }
+                }
+                val list = results
+                if (list != null && list.isEmpty()) {
+                    Text(
+                        stringResource(R.string.weather_no_results),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(list.orEmpty().size) { i ->
+                        val place = list!![i]
+                        SettingsItem(
+                            selected = false,
+                            onClick = { onPick(place) },
+                            headlineContent = { Text(place.label) },
+                            modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
+                        )
                     }
                 }
             }
